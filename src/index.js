@@ -54,17 +54,24 @@ export default function stylusLoader(source) {
 
 	// import of plugins passed as strings
 	if (options.use.length) {
-		for (const [i, plugin] of Object.entries(options.use)) {
+		const resolvePaths = [this.context, this.rootContext, __dirname].filter(Boolean)
+		const resolvedUse = []
+
+		for (const plugin of options.use) {
 			if (typeof plugin === 'string') {
 				try {
-					options.use[i] = require(plugin)()
+					const pluginPath = require.resolve(plugin, { paths: resolvePaths })
+					resolvedUse.push(require(pluginPath)())
 				} catch (err) {
-					options.use.splice(i, 1)
 					err.message = `Stylus plugin '${plugin}' failed to load. Are you sure it's installed?`
 					this.emitWarning(err)
 				}
+			} else {
+				resolvedUse.push(plugin)
 			}
 		}
+
+		options.use = resolvedUse
 	}
 
 	// add custom include paths
@@ -105,10 +112,10 @@ export default function stylusLoader(source) {
 	}
 
 	// resolve webpack aliases using a custom evaluator
-	let aliases = 'alias' in options ? options.alias : webpackConfig.resolve.alias
+	let aliases = 'alias' in options ? options.alias : (webpackConfig.resolve && webpackConfig.resolve.alias)
 	const resolveTilde = 'resolveTilde' in options ? options.resolveTilde : true
 
-	if (typeof aliases !== 'object' || !Object.keys(aliases).length) {
+	if (!isObject(aliases) || !Object.keys(aliases).length) {
 		aliases = false
 	}
 
@@ -134,7 +141,7 @@ export default function stylusLoader(source) {
 			return callback(err)
 		}
 
-		const watchingDirs = {}
+		const watchingDirs = new Set()
 
 		// add all source files as dependencies
 		if (options._imports.length) {
@@ -148,9 +155,9 @@ export default function stylusLoader(source) {
 				if (options.watchDirs !== false) {
 					const dir = path.dirname(importData.path)
 
-					if (!(dir in watchingDirs)) {
+					if (!watchingDirs.has(dir)) {
 						this.addContextDependency(path.normalize(dir))
-						watchingDirs[dir] = true
+						watchingDirs.add(dir)
 					}
 				}
 			}
@@ -163,8 +170,9 @@ export default function stylusLoader(source) {
 			// load source file contents into source map
 			if (options.sourcemap && options.sourcemap.content) {
 				try {
+					const basePath = options.sourcemap.basePath || '.'
 					styl.sourcemap.sourcesContent = await Promise.all(
-						styl.sourcemap.sources.map(file => fs.readFile(file, 'utf-8'))
+						styl.sourcemap.sources.map(file => fs.readFile(path.resolve(basePath, file), 'utf-8'))
 					)
 				} catch (e) {
 					return callback(e)

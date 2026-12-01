@@ -37,7 +37,7 @@ export default function getAliasEvaluator(context, aliases, resolveTilde) {
 		}
 
 		if (resolveTilde && firstChar === '~') {
-			return resolveTildePath(importPath)
+			return resolveTildePath(importPath, context)
 		}
 
 		return importPath
@@ -51,7 +51,7 @@ export default function getAliasEvaluator(context, aliases, resolveTilde) {
 				node.string = resolveAlias(node.string)
 			}
 
-			// fix Stylus glob bug when resolveURL is true (see https://github.com/slightlyfaulty/stylus-native-loader/issues/2)
+			// fix Stylus glob bug when resolveURL is true (see https://github.com/scorchedegg/stylus-native-loader/issues/2)
 			if (this.resolveURL && !this.resolveURL.nocheck) {
 				const resolveUrl = this.resolveURL
 				this.resolveURL = typeof resolveUrl === 'object' ? { ...resolveUrl, nocheck: true } : { nocheck: true }

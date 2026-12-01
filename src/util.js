@@ -41,11 +41,15 @@ export function castArray(value) {
 export function getAliasList(aliases) {
 	const aliasList = []
 
-	if (typeof aliases !== 'object') {
+	if (!isObject(aliases)) {
 		return aliasList
 	}
 
 	for (let [alias, aliasPath] of Object.entries(aliases)) {
+		if (typeof aliasPath !== 'string') {
+			continue
+		}
+
 		let exact = false
 
 		if (alias.slice(-1) === '$') {
@@ -66,12 +70,14 @@ export function getAliasList(aliases) {
 
 /**
  * @param {string} importPath
+ * @param {Object} [context]
  *
  * @return {string}
  */
-export function resolveTildePath(importPath) {
+export function resolveTildePath(importPath, context) {
 	const target = importPath.slice(1)
-	const resolved = require.resolve(target)
+	const paths = context ? [context.context, context.rootContext, __dirname].filter(Boolean) : []
+	const resolved = require.resolve(target, paths.length ? { paths } : undefined)
 	const nodeModulesPos = resolved.lastIndexOf(path.sep + 'node_modules' + path.sep)
 
 	if (nodeModulesPos !== -1) {

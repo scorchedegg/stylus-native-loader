@@ -1,7 +1,5 @@
-const MIN_BABEL_VERSION = 7;
-
 module.exports = (api) => {
-  api.assertVersion(MIN_BABEL_VERSION);
+  api.assertVersion('^7.0.0 || ^8.0.0');
   api.cache(true);
 
   return {
@@ -9,8 +7,9 @@ module.exports = (api) => {
       [
         '@babel/preset-env',
         {
+          modules: 'commonjs',
           targets: {
-            node: '10.13.0',
+            node: '16',
           },
         },
       ],

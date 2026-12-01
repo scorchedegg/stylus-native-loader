@@ -1,3 +1,4 @@
+import fs from 'fs'
 import path from 'path'
 
 import stylus from 'stylus'
@@ -6,12 +7,22 @@ import { VueLoaderPlugin } from 'vue-loader'
 
 import { compile } from './helpers/compiler'
 
+const fixturesDir = path.resolve(__dirname, 'fixtures')
+const distLoader = path.resolve(__dirname, '../dist/cjs.js')
+
 function check(stats, outputIndex = 0) {
 	expect(stats.compilation.warnings).toEqual([])
-	expect(stats.result.output[outputIndex]).toMatchSnapshot('output')
+
+	let output = stats.result.output[outputIndex]
+
+	if (output && typeof output === 'object' && output.sourceRoot === fixturesDir) {
+		output = { ...output, sourceRoot: '<rootDir>/test/fixtures' }
+	}
+
+	expect(output).toMatchSnapshot('output')
 
 	if (process.env.DEBUG_OUTPUT) {
-		console.debug(stats.result.output[outputIndex])
+		console.debug(output)
 	}
 }
 
@@ -218,5 +229,47 @@ describe("loader", () => {
 				new VueLoaderPlugin()
 			],
 		}))
+	})
+
+	it("should ignore non-string aliases and handle null alias safely", async () => {
+		const alias = {
+			'fs': false,
+			'multi': ['a', 'b'],
+			'imp-a$': path.join(__dirname, 'fixtures/imports/a'),
+			'~b': path.join(__dirname, 'fixtures/imports/b.styl'),
+			'imp': path.join(__dirname, 'fixtures/imports'),
+		}
+
+		const stats = await compile('alias.styl', {}, {
+			resolve: {
+				alias,
+			},
+		})
+		expect(stats.compilation.warnings).toEqual([])
+		expect(stats.result.output[0]).toContain('.a {')
+		expect(stats.result.output[0]).toContain('.b {')
+		expect(stats.result.output[0]).toContain('.c {')
+
+		const nullAliasStats = await compile('basic.styl', { alias: null })
+		expect(nullAliasStats.compilation.warnings).toEqual([])
+		expect(nullAliasStats.result.output[0]).toContain('body {')
+	})
+
+	it("should not mutate options.use and should handle failed string plugins cleanly", async () => {
+		const use = ['nonexistent-stylus-plugin-xyz', 'nib']
+		const stats = await compile('use.styl', { use })
+
+		expect(use).toEqual(['nonexistent-stylus-plugin-xyz', 'nib'])
+		expect(stats.compilation.warnings).toHaveLength(1)
+		expect(stats.compilation.warnings[0].message).toContain("Stylus plugin 'nonexistent-stylus-plugin-xyz' failed to load")
+		expect(stats.result.output[0]).toContain('linear-gradient(to bottom, #fff, #000)')
+	})
+
+	;(fs.existsSync(distLoader) ? it : it.skip)("should work with compiled dist/cjs.js", async () => {
+		const srcStats = await compile('basic.styl')
+		const distStats = await compile('basic.styl', {}, {}, distLoader)
+
+		expect(distStats.compilation.warnings).toEqual([])
+		expect(distStats.result.output[0]).toBe(srcStats.result.output[0])
 	})
 })
